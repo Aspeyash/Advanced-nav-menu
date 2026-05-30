@@ -21,6 +21,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Class Advanced_Menu_Widget
  *
  * Renders any registered WordPress nav menu with full Elementor styling controls.
+ * All layout-relevant controls (layout direction, alignment, sizing, colors, dividers)
+ * are responsive and can be set independently per Desktop / Tablet / Mobile (Portrait).
  */
 class Advanced_Menu_Widget extends Widget_Base {
 
@@ -66,7 +68,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 	 * @return string[]
 	 */
 	public function get_keywords() {
-		return array( 'menu', 'nav', 'navigation', 'wp menu', 'horizontal', 'vertical' );
+		return array( 'menu', 'nav', 'navigation', 'wp menu', 'horizontal', 'vertical', 'responsive' );
 	}
 
 	/**
@@ -135,12 +137,16 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		// Responsive layout — pick Horizontal or Vertical per device.
+		// selectors_dictionary maps the chosen value to a CSS bundle that:
+		//   - sets flex-direction on the menu
+		//   - exposes CSS vars used by submenu positioning + divider direction
+		$this->add_responsive_control(
 			'layout',
 			array(
-				'label'        => esc_html__( 'Layout', 'advanced-menu-widget' ),
-				'type'         => Controls_Manager::CHOOSE,
-				'options'      => array(
+				'label'                => esc_html__( 'Layout', 'advanced-menu-widget' ),
+				'type'                 => Controls_Manager::CHOOSE,
+				'options'              => array(
 					'horizontal' => array(
 						'title' => esc_html__( 'Horizontal', 'advanced-menu-widget' ),
 						'icon'  => 'eicon-ellipsis-h',
@@ -150,9 +156,18 @@ class Advanced_Menu_Widget extends Widget_Base {
 						'icon'  => 'eicon-ellipsis-v',
 					),
 				),
-				'default'      => 'horizontal',
-				'toggle'       => false,
-				'prefix_class' => 'amw-layout-',
+				'default'              => 'horizontal',
+				'tablet_default'       => 'horizontal',
+				'mobile_default'       => 'vertical',
+				'toggle'               => false,
+				'description'          => esc_html__( 'Choose layout per device. You can use horizontal on desktop and switch to vertical on mobile.', 'advanced-menu-widget' ),
+				'selectors_dictionary' => array(
+					'horizontal' => 'flex-direction: row; --amw-submenu-top: 100%; --amw-submenu-left: 0; --amw-divr: 1; --amw-divb: 0;',
+					'vertical'   => 'flex-direction: column; --amw-submenu-top: 0; --amw-submenu-left: 100%; --amw-divr: 0; --amw-divb: 1;',
+				),
+				'selectors'            => array(
+					'{{WRAPPER}} .amw-nav .amw-menu' => '{{VALUE}}',
+				),
 			)
 		);
 
@@ -165,10 +180,24 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'label_off'    => esc_html__( 'No', 'advanced-menu-widget' ),
 				'return_value' => 'yes',
 				'default'      => '',
-				'description'  => esc_html__( 'Keep items in a single row and scroll horizontally instead of wrapping.', 'advanced-menu-widget' ),
+				'description'  => esc_html__( 'Keep items in a single row and scroll horizontally instead of wrapping. Best paired with horizontal layout.', 'advanced-menu-widget' ),
 				'prefix_class' => 'amw-scroll-',
+			)
+		);
+
+		$this->add_control(
+			'hide_scrollbar',
+			array(
+				'label'        => esc_html__( 'Hide Scrollbar', 'advanced-menu-widget' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => esc_html__( 'Yes', 'advanced-menu-widget' ),
+				'label_off'    => esc_html__( 'No', 'advanced-menu-widget' ),
+				'return_value' => 'yes',
+				'default'      => 'yes',
+				'description'  => esc_html__( 'Hide the WebKit / Firefox scrollbar while scrolling still works.', 'advanced-menu-widget' ),
+				'prefix_class' => 'amw-hide-sb-',
 				'condition'    => array(
-					'layout' => 'horizontal',
+					'enable_horizontal_scroll' => 'yes',
 				),
 			)
 		);
@@ -199,18 +228,9 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px', '%', 'vw' ),
 				'range'      => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 2000,
-					),
-					'%'  => array(
-						'min' => 0,
-						'max' => 100,
-					),
-					'vw' => array(
-						'min' => 0,
-						'max' => 100,
-					),
+					'px' => array( 'min' => 0, 'max' => 2000 ),
+					'%'  => array( 'min' => 0, 'max' => 100 ),
+					'vw' => array( 'min' => 0, 'max' => 100 ),
 				),
 				'default'    => array(
 					'unit' => '%',
@@ -229,14 +249,8 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px', 'vh', 'auto' ),
 				'range'      => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 2000,
-					),
-					'vh' => array(
-						'min' => 0,
-						'max' => 100,
-					),
+					'px' => array( 'min' => 0, 'max' => 2000 ),
+					'vh' => array( 'min' => 0, 'max' => 100 ),
 				),
 				'selectors'  => array(
 					'{{WRAPPER}} .amw-nav' => 'height: {{SIZE}}{{UNIT}};',
@@ -244,7 +258,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'wrapper_background',
 			array(
 				'label'     => esc_html__( 'Background Color', 'advanced-menu-widget' ),
@@ -326,11 +340,42 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
+		// Items alignment — responsive, applies to top-level menu only.
+		$this->add_responsive_control(
+			'menu_items_alignment',
+			array(
+				'label'     => esc_html__( 'Items Alignment', 'advanced-menu-widget' ),
+				'type'      => Controls_Manager::CHOOSE,
+				'options'   => array(
+					'flex-start'    => array(
+						'title' => esc_html__( 'Start', 'advanced-menu-widget' ),
+						'icon'  => 'eicon-text-align-left',
+					),
+					'center'        => array(
+						'title' => esc_html__( 'Center', 'advanced-menu-widget' ),
+						'icon'  => 'eicon-text-align-center',
+					),
+					'flex-end'      => array(
+						'title' => esc_html__( 'End', 'advanced-menu-widget' ),
+						'icon'  => 'eicon-text-align-right',
+					),
+					'space-between' => array(
+						'title' => esc_html__( 'Space Between', 'advanced-menu-widget' ),
+						'icon'  => 'eicon-text-align-justify',
+					),
+				),
+				'default'   => 'flex-start',
+				'selectors' => array(
+					'{{WRAPPER}} .amw-nav .amw-menu' => 'justify-content: {{VALUE}};',
+				),
+			)
+		);
+
 		$this->add_group_control(
 			Group_Control_Typography::get_type(),
 			array(
 				'name'     => 'item_typography',
-				'selector' => '{{WRAPPER}} .amw-nav .menu-item > a',
+				'selector' => '{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a',
 			)
 		);
 
@@ -341,17 +386,11 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px', '%', 'auto' ),
 				'range'      => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 800,
-					),
-					'%'  => array(
-						'min' => 0,
-						'max' => 100,
-					),
+					'px' => array( 'min' => 0, 'max' => 800 ),
+					'%'  => array( 'min' => 0, 'max' => 100 ),
 				),
 				'selectors'  => array(
-					'{{WRAPPER}} .amw-nav .menu-item' => 'width: {{SIZE}}{{UNIT}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item' => 'width: {{SIZE}}{{UNIT}};',
 				),
 			)
 		);
@@ -363,13 +402,10 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px', 'auto' ),
 				'range'      => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 400,
-					),
+					'px' => array( 'min' => 0, 'max' => 400 ),
 				),
 				'selectors'  => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a' => 'height: {{SIZE}}{{UNIT}}; display: flex; align-items: center;',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a' => 'height: {{SIZE}}{{UNIT}}; display: flex; align-items: center;',
 				),
 			)
 		);
@@ -381,7 +417,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => array( 'px', 'em', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
@@ -393,7 +429,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::DIMENSIONS,
 				'size_units' => array( 'px', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
@@ -403,7 +439,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 			array(
 				'name'     => 'item_border',
 				'label'    => esc_html__( 'Item Border', 'advanced-menu-widget' ),
-				'selector' => '{{WRAPPER}} .amw-nav .menu-item > a',
+				'selector' => '{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a',
 			)
 		);
 
@@ -418,24 +454,24 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_text_color',
 			array(
 				'label'     => esc_html__( 'Text Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a' => 'color: {{VALUE}};',
 				),
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_background_color',
 			array(
 				'label'     => esc_html__( 'Background Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a' => 'background-color: {{VALUE}};',
 				),
 			)
 		);
@@ -450,24 +486,24 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_text_color_hover',
 			array(
 				'label'     => esc_html__( 'Text Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a:hover, {{WRAPPER}} .amw-nav .menu-item > a:focus' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a:hover, {{WRAPPER}} .amw-nav .amw-menu > .menu-item > a:focus' => 'color: {{VALUE}};',
 				),
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_background_color_hover',
 			array(
 				'label'     => esc_html__( 'Background Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .menu-item > a:hover, {{WRAPPER}} .amw-nav .menu-item > a:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item > a:hover, {{WRAPPER}} .amw-nav .amw-menu > .menu-item > a:focus' => 'background-color: {{VALUE}};',
 				),
 			)
 		);
@@ -482,24 +518,24 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_text_color_active',
 			array(
 				'label'     => esc_html__( 'Active Item Text Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .current-menu-item > a, {{WRAPPER}} .amw-nav .current_page_item > a, {{WRAPPER}} .amw-nav .current-menu-ancestor > a' => 'color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .current-menu-item > a, {{WRAPPER}} .amw-nav .amw-menu > .current_page_item > a, {{WRAPPER}} .amw-nav .amw-menu > .current-menu-ancestor > a' => 'color: {{VALUE}};',
 				),
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_background_color_active',
 			array(
 				'label'     => esc_html__( 'Active Item Background Color', 'advanced-menu-widget' ),
 				'type'      => Controls_Manager::COLOR,
 				'selectors' => array(
-					'{{WRAPPER}} .amw-nav .current-menu-item > a, {{WRAPPER}} .amw-nav .current_page_item > a, {{WRAPPER}} .amw-nav .current-menu-ancestor > a' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .current-menu-item > a, {{WRAPPER}} .amw-nav .amw-menu > .current_page_item > a, {{WRAPPER}} .amw-nav .amw-menu > .current-menu-ancestor > a' => 'background-color: {{VALUE}};',
 				),
 			)
 		);
@@ -508,7 +544,8 @@ class Advanced_Menu_Widget extends Widget_Base {
 
 		$this->end_controls_tabs();
 
-		// Item divider toggle and styling.
+		// Item divider toggle and styling. Direction auto-adapts based on responsive layout
+		// via the --amw-divr / --amw-divb CSS variables set by the layout control.
 		$this->add_control(
 			'item_divider_heading',
 			array(
@@ -527,6 +564,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'label_off'    => esc_html__( 'No', 'advanced-menu-widget' ),
 				'return_value' => 'yes',
 				'default'      => '',
+				'description'  => esc_html__( 'Divider direction follows the layout per device automatically (vertical line for horizontal layouts, horizontal line for vertical layouts).', 'advanced-menu-widget' ),
 			)
 		);
 
@@ -546,13 +584,12 @@ class Advanced_Menu_Widget extends Widget_Base {
 					'show_item_divider' => 'yes',
 				),
 				'selectors' => array(
-					'{{WRAPPER}}.amw-layout-horizontal .amw-nav .menu-item:not(:last-child)' => 'border-right-style: {{VALUE}};',
-					'{{WRAPPER}}.amw-layout-vertical .amw-nav .menu-item:not(:last-child)'   => 'border-bottom-style: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item:not(:last-child)' => 'border-right-style: {{VALUE}}; border-bottom-style: {{VALUE}};',
 				),
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'item_divider_color',
 			array(
 				'label'     => esc_html__( 'Divider Color', 'advanced-menu-widget' ),
@@ -562,8 +599,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 					'show_item_divider' => 'yes',
 				),
 				'selectors' => array(
-					'{{WRAPPER}}.amw-layout-horizontal .amw-nav .menu-item:not(:last-child)' => 'border-right-color: {{VALUE}};',
-					'{{WRAPPER}}.amw-layout-vertical .amw-nav .menu-item:not(:last-child)'   => 'border-bottom-color: {{VALUE}};',
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item:not(:last-child)' => 'border-right-color: {{VALUE}}; border-bottom-color: {{VALUE}};',
 				),
 			)
 		);
@@ -575,10 +611,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 				'type'       => Controls_Manager::SLIDER,
 				'size_units' => array( 'px' ),
 				'range'      => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 20,
-					),
+					'px' => array( 'min' => 0, 'max' => 20 ),
 				),
 				'default'    => array(
 					'unit' => 'px',
@@ -588,35 +621,9 @@ class Advanced_Menu_Widget extends Widget_Base {
 					'show_item_divider' => 'yes',
 				),
 				'selectors'  => array(
-					'{{WRAPPER}}.amw-layout-horizontal .amw-nav .menu-item:not(:last-child)' => 'border-right-width: {{SIZE}}{{UNIT}};',
-					'{{WRAPPER}}.amw-layout-vertical .amw-nav .menu-item:not(:last-child)'   => 'border-bottom-width: {{SIZE}}{{UNIT}};',
-				),
-			)
-		);
-
-		$this->add_responsive_control(
-			'item_divider_length',
-			array(
-				'label'       => esc_html__( 'Divider Length', 'advanced-menu-widget' ),
-				'description' => esc_html__( 'For horizontal layout this is the divider height; for vertical layout this is the divider width.', 'advanced-menu-widget' ),
-				'type'        => Controls_Manager::SLIDER,
-				'size_units'  => array( 'px', '%' ),
-				'range'       => array(
-					'px' => array(
-						'min' => 0,
-						'max' => 200,
-					),
-					'%'  => array(
-						'min' => 0,
-						'max' => 100,
-					),
-				),
-				'condition'   => array(
-					'show_item_divider' => 'yes',
-				),
-				'selectors'   => array(
-					'{{WRAPPER}}.amw-layout-horizontal .amw-nav .menu-item:not(:last-child)' => 'height: {{SIZE}}{{UNIT}};',
-					'{{WRAPPER}}.amw-layout-vertical .amw-nav .menu-item:not(:last-child)'   => 'width: {{SIZE}}{{UNIT}};',
+					// Multiplier vars (--amw-divr / --amw-divb) are set by the layout control;
+					// this auto-zeros the wrong side per device without extra controls.
+					'{{WRAPPER}} .amw-nav .amw-menu > .menu-item:not(:last-child)' => 'border-right-width: calc({{SIZE}}{{UNIT}} * var(--amw-divr, 0)); border-bottom-width: calc({{SIZE}}{{UNIT}} * var(--amw-divb, 0));',
 				),
 			)
 		);
@@ -640,7 +647,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'submenu_background_color',
 			array(
 				'label'     => esc_html__( 'Submenu Background Color', 'advanced-menu-widget' ),
@@ -651,7 +658,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'submenu_item_text_color',
 			array(
 				'label'     => esc_html__( 'Submenu Item Text Color', 'advanced-menu-widget' ),
@@ -662,7 +669,7 @@ class Advanced_Menu_Widget extends Widget_Base {
 			)
 		);
 
-		$this->add_control(
+		$this->add_responsive_control(
 			'submenu_item_text_color_hover',
 			array(
 				'label'     => esc_html__( 'Submenu Item Hover Color', 'advanced-menu-widget' ),
@@ -736,23 +743,15 @@ class Advanced_Menu_Widget extends Widget_Base {
 			return;
 		}
 
-		$layout      = ! empty( $settings['layout'] ) ? $settings['layout'] : 'horizontal';
-		$h_scroll_on = ( 'horizontal' === $layout && 'yes' === ( $settings['enable_horizontal_scroll'] ?? '' ) );
-
-		$nav_classes = array(
-			'amw-nav',
-			'amw-nav--' . sanitize_html_class( $layout ),
-		);
+		$h_scroll_on = ( 'yes' === ( $settings['enable_horizontal_scroll'] ?? '' ) );
 
 		$this->add_render_attribute(
 			'nav',
 			array(
-				'class'      => $nav_classes,
+				'class'      => array( 'amw-nav' ),
 				'aria-label' => esc_attr__( 'Primary Navigation', 'advanced-menu-widget' ),
 			)
 		);
-
-		$this->add_render_attribute( 'menu-list', 'class', array( 'amw-menu', 'menu' ) );
 
 		$wp_nav_args = array(
 			'menu'        => $menu_slug,
